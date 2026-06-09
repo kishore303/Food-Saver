@@ -121,14 +121,27 @@ const getAllDonations = async (req, res) => {
   try {
     const filter = { status: { $in: ['posted', 'accepted', 'pickedUp'] } };
 
-    const { foodType, minQuantity } = req.query;
+    const { foodType, minQuantity, page, limit } = req.query;
     if (foodType && ['veg', 'non-veg'].includes(foodType)) filter.foodType = foodType;
     if (minQuantity) filter.quantity = { $gte: Number(minQuantity) };
 
+    const pageNum = parseInt(page, 10) || 1;
+    const limitNum = parseInt(limit, 10) || 12; // Default limit 12 to fit grid layouts well
+    const skipNum = (pageNum - 1) * limitNum;
+
+    const total = await Donation.countDocuments(filter);
     const donations = await Donation.find(filter)
       .sort({ createdAt: -1 })
+      .skip(skipNum)
+      .limit(limitNum)
       .populate('donor', 'name email phone')
       .populate('acceptedBy', 'name organization phone');
+
+    res.setHeader('X-Total-Count', total.toString());
+    res.setHeader('X-Total-Pages', Math.ceil(total / limitNum).toString());
+    res.setHeader('X-Current-Page', pageNum.toString());
+    res.setHeader('X-Limit', limitNum.toString());
+    res.setHeader('Access-Control-Expose-Headers', 'X-Total-Count, X-Total-Pages, X-Current-Page, X-Limit');
 
     res.json(donations);
   } catch (err) {
